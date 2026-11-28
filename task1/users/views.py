@@ -10,11 +10,12 @@ from .serializers import UserSerializer, ProfileSerializer
 
 # Gets all users
 @api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def user_list(request):
-    users = User.objects.all()
-    serializer = UserSerializer(users, many=True)
-
-    return Response(serializer.data)
+    if request.user.role != "administration":
+        return Response({"detail": "Only administration users can list users."},
+                        status=status.HTTP_403_FORBIDDEN)
+    return Response(ProfileSerializer(User.objects.all(), many=True).data)
 
 # Creates a new user
 @api_view(["POST"])
