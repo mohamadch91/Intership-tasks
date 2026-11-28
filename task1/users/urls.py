@@ -6,5 +6,7 @@ urlpatterns = [
     path("register/", register, name="register"),
     path("login/", login, name="login"),
     path("profile/", profile, name="profile"),
+    path("profile/<int:pk>/", profile, name="profile-detail"),
     path("profile/photo/", delete_profile_photo, name="delete-profile-photo"),
+    path("profile/<int:pk>/photo/", delete_profile_photo, name="delete-user-photo"),
 ]

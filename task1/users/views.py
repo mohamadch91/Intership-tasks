@@ -4,9 +4,18 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
+from django.shortcuts import get_object_or_404
 
 from .models import User
 from .serializers import UserSerializer, ProfileSerializer
+
+# Returns the user whose profile is being accessed (any profile if admin)
+def get_target_user(request, pk):
+    if pk is None or pk == request.user.pk:
+        return request.user
+    if request.user.role != "administration":
+        return None
+    return get_object_or_404(User, pk=pk)
 
 # Gets all users
 @api_view(["GET"])
@@ -77,46 +86,48 @@ def login(request):
         status=status.HTTP_200_OK
     )
 
-# Gets users profile and updates profile details
+# Gets and updates a profile (self, or any user for administration)
 @api_view(["GET", "PUT", "PATCH"])
 @permission_classes([IsAuthenticated])
-def profile(request):
-    # Get: get current user profile
-    if request.method == "GET":
-        serializer = ProfileSerializer(request.user)
-        return Response(serializer.data)
-
-    # PUT/PATCH: Updates the current user profile
-    serializer = ProfileSerializer(request.user, data=request.data, partial=request.method == "PATCH")
-
-    if serializer.is_valid():
-        # Update user in database
-        user = serializer.save()
+def profile(request, pk=None):
+    user = get_target_user(request, pk)
+    if user is None:
         return Response(
-            {"message": "Updated profile",},
-            status=status.HTTP_200_OK
+            {"detail": "You can only access your own profile."},
+            status=status.HTTP_403_FORBIDDEN,
         )
-    
-    return Response(
-        serializer.errors,
-        status=status.HTTP_400_BAD_REQUEST
-     )
 
-# Deletes profile photo
+    # GET: view profile
+    if request.method == "GET":
+        return Response(ProfileSerializer(user).data)
+
+    # PUT/PATCH: update profile
+    serializer = ProfileSerializer(
+        user, data=request.data, partial=request.method == "PATCH"
+    )
+    if serializer.is_valid():
+        serializer.save()
+        return Response({"message": "Updated profile"}, status=status.HTTP_200_OK)
+
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# Deletes a profile photo (self, or any user for administration)
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
-def delete_profile_photo(request):
-    photo = request.user.photo
-
-    if not photo:
+def delete_profile_photo(request, pk=None):
+    user = get_target_user(request, pk)
+    if user is None:
         return Response(
-            {"message": "No current photo"},
-            status=status.HTTP_400_BAD_REQUEST
+            {"detail": "You can only change your own photo."},
+            status=status.HTTP_403_FORBIDDEN,
         )
 
-    # Delete user profile picture
-    request.user.photo.delete()
-    return Response(
-        {"message": "Profile photo deleteed"},
-        status=status.HTTP_200_OK
-    )
+    if not user.photo:
+        return Response(
+            {"message": "No current photo"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.photo.delete()
+    return Response({"message": "Profile photo deleted"}, status=status.HTTP_200_OK)
