@@ -213,3 +213,25 @@ def borrow_reject(request, pk):
     borrow.status = BorrowRequest.Status.REJECTED
     borrow.save(update_fields=["status"])
     return Response(BorrowRequestSerializer(borrow).data)
+
+# Return a book: RETURNED
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def borrow_return(request, pk):
+    if get_role(request.user) != "administration":
+        return admin_only_response()
+
+    with transaction.atomic():
+        borrow = get_object_or_404(BorrowRequest.objects.select_for_update(), pk=pk)
+        if borrow.status != BorrowRequest.Status.BORROWED:
+            return bad_request("Only borrowed books can be returned.")
+
+        book = Book.objects.select_for_update().get(pk=borrow.book_id)
+        book.available_copies += 1
+        book.save(update_fields=["available_copies"])
+
+        borrow.status = BorrowRequest.Status.RETURNED
+        borrow.returned_at = timezone.now()
+        borrow.save(update_fields=["status", "returned_at"])
+
+    return Response(BorrowRequestSerializer(borrow).data)
