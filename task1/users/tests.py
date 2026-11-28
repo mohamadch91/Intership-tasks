@@ -112,3 +112,39 @@ class ProfileTest(APITestCase):
         # Check photo and if account still exists
         self.assertTrue(User.objects.filter(id=self.user.id).exists())
         self.assertFalse(self.user.photo)
+
+class AdminProfileTest(APITestCase):
+    def setUp(self):
+        self.client_user = User.objects.create_user(
+            phone="+441111111111", password="12345678",
+            first_name="Cli", last_name="Ent",
+        )
+        self.other = User.objects.create_user(
+            phone="+442222222222", password="12345678",
+            first_name="Oth", last_name="Er",
+        )
+        self.admin = User.objects.create_user(
+            phone="+443333333333", password="12345678",
+            first_name="Ad", last_name="Min", role="administration",
+        )
+
+    def test_client_cannot_view_other_profile(self):
+        self.client.force_authenticate(user=self.client_user)
+        res = self.client.get(reverse("profile-detail", kwargs={"pk": self.other.pk}))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_can_view_any_profile(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.get(reverse("profile-detail", kwargs={"pk": self.other.pk}))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["phone"], "+442222222222")
+
+    def test_admin_can_update_any_profile(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.patch(
+            reverse("profile-detail", kwargs={"pk": self.other.pk}),
+            {"first_name": "Changed"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.first_name, "Changed")
