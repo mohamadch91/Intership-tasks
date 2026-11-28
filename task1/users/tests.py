@@ -128,17 +128,20 @@ class AdminProfileTest(APITestCase):
             first_name="Ad", last_name="Min", role="administration",
         )
 
+    # Test 7: Client cannot view another user's profile
     def test_client_cannot_view_other_profile(self):
         self.client.force_authenticate(user=self.client_user)
         res = self.client.get(reverse("profile-detail", kwargs={"pk": self.other.pk}))
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    # Test 8: Administration can view any user's profile
     def test_admin_can_view_any_profile(self):
         self.client.force_authenticate(user=self.admin)
         res = self.client.get(reverse("profile-detail", kwargs={"pk": self.other.pk}))
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["phone"], "+442222222222")
 
+    # Test 9: Administration can update any user's profile
     def test_admin_can_update_any_profile(self):
         self.client.force_authenticate(user=self.admin)
         res = self.client.patch(

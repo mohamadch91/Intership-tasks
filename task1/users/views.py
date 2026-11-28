@@ -28,6 +28,7 @@ def user_list(request):
 
 # Creates a new user
 @api_view(["POST"])
+@permission_classes([AllowAny])
 def register(request):
     serializer = UserSerializer(data=request.data)
 
