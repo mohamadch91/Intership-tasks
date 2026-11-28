@@ -3,6 +3,9 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from django.db import transaction
+from django.utils import timezone
+from datetime import timedelta
 
 from .models import Book, BorrowRequest
 from .serializers import BookSerializer, BorrowRequestSerializer
@@ -168,3 +171,30 @@ def book_borrow(request, pk):
     return Response(
         BorrowRequestSerializer(borrow).data, status=status.HTTP_201_CREATED
     )
+
+# Accept a pending request: BORROWED
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def borrow_approve(request, pk):
+    if get_role(request.user) != "administration":
+        return admin_only_response()
+
+    with transaction.atomic():
+        borrow = get_object_or_404(BorrowRequest.objects.select_for_update(), pk=pk)
+        if borrow.status != BorrowRequest.Status.PENDING:
+            return bad_request("Only pending requests can be approved.")
+
+        book = Book.objects.select_for_update().get(pk=borrow.book_id)
+        if book.available_copies < 1:
+            return bad_request("No copies available.")
+
+        book.available_copies -= 1
+        book.save(update_fields=["available_copies"])
+
+        now = timezone.now()
+        borrow.status = BorrowRequest.Status.BORROWED
+        borrow.borrowed_at = now
+        borrow.due_date = (now + timedelta(days=BORROW_DAYS)).date()
+        borrow.save(update_fields=["status", "borrowed_at", "due_date"])
+
+    return Response(BorrowRequestSerializer(borrow).data)
