@@ -4,8 +4,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Book
+from .models import Book, BorrowRequest
 from .serializers import BookSerializer, BorrowRequestSerializer
+
+BORROW_DAYS = 14
 
 # Gets role
 def get_role(user):
@@ -34,11 +36,13 @@ def admin_only_response():
         {"detail": "Only administration users can perform this action."},
         status=status.HTTP_403_FORBIDDEN,
     )
+
 # Bad request message
 def bad_request(message):
     return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
-# Create your views here.
+# ---------------------------- Books ----------------------------
+
 # List all books and add books
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
@@ -125,3 +129,42 @@ def book_approve(request, pk):
 @permission_classes([IsAuthenticated])
 def book_reject(request, pk):
     return set_book_status(request, pk, Book.Status.REJECTED)
+
+# --------------------------- Borrowing ---------------------------
+
+# Review borrow requests (admin only)
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def borrow_list(request):
+    if get_role(request.user) != "administration":
+        return admin_only_response()
+
+    borrows = BorrowRequest.objects.order_by("-created_at")
+    status_filter = request.query_params.get("status")
+    if status_filter:
+        borrows = borrows.filter(status=status_filter)
+    return Response(BorrowRequestSerializer(borrows, many=True).data)
+
+# Request to borrow a book (all roles)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def book_borrow(request, pk):
+    # Only approved books can be borrowed
+    book = get_object_or_404(Book, pk=pk, status=Book.Status.APPROVED)
+
+    if book.available_copies < 1:
+        return bad_request("No copies available.")
+
+    # Block duplicate active requests for the same book
+    already_active = BorrowRequest.objects.filter(
+        book=book,
+        user=request.user,
+        status__in=[BorrowRequest.Status.PENDING, BorrowRequest.Status.BORROWED],
+    ).exists()
+    if already_active:
+        return bad_request("You already have an active request for this book.")
+
+    borrow = BorrowRequest.objects.create(book=book, user=request.user)
+    return Response(
+        BorrowRequestSerializer(borrow).data, status=status.HTTP_201_CREATED
+    )
