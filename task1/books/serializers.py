@@ -5,6 +5,7 @@ class BookSerializer(serializers.ModelSerializer):
     class Meta:
         model = Book
         fields = "__all__"
+        read_only_fields = ["id", "status"]
 
     def validate(self, data):
         total = data.get("total_copies", getattr(self.instance, "total_copies", None))
