@@ -23,6 +23,13 @@ def visible_books(user):
         return Book.objects.all()
     return Book.objects.filter(status=Book.Status.APPROVED)
 
+# Response for non admin users
+def admin_only_response():
+    return Response(
+        {"detail": "Only administration users can perform this action."},
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
 # Shared by approve and reject: admin sets a book's status
 def set_book_status(request, pk, new_status):
     if get_role(request.user) != "administration":
@@ -32,13 +39,6 @@ def set_book_status(request, pk, new_status):
     book.status = new_status
     book.save(update_fields=["status"])
     return Response(BookSerializer(book).data)
-
-# Response for non admin users
-def admin_only_response():
-    return Response(
-        {"detail": "Only administration users can perform this action."},
-        status=status.HTTP_403_FORBIDDEN,
-    )
 
 # Bad request message
 def bad_request(message):
@@ -88,15 +88,15 @@ def book_list(request):
 def book_detail(request, pk):
     # GET: display selected book data
     book = get_object_or_404(visible_books(request.user), pk=pk)
-    serializer = BookSerializer(book)
 
     if request.method == "GET":
+        serializer = BookSerializer(book)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     # PUT/PATCH: Update book
     if get_role(request.user) != "administration":
         return Response(
-            {"detail": "Only administration users can update books"},
+            {"detail": "Only administration users can modify books"},
             status=status.HTTP_403_FORBIDDEN,
         )
 

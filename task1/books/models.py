@@ -37,6 +37,9 @@ class Book(models.Model):
             )
         ]
 
+    def __str__(self):
+        return self.title
+    
 class BorrowRequest(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -60,3 +63,6 @@ class BorrowRequest(models.Model):
     borrowed_at = models.DateTimeField(null=True, blank=True)
     due_date = models.DateField(null=True, blank=True)
     returned_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.user} -> {self.book} ({self.status})"
