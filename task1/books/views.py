@@ -16,7 +16,7 @@ BORROW_DAYS = 14
 def get_role(user):
     return getattr(user, "role", None)
 
-# Get approved books
+# Get approved bookss
 def visible_books(user):
     # Admin can see all books
     if get_role(user) == "administration":
@@ -197,4 +197,19 @@ def borrow_approve(request, pk):
         borrow.due_date = (now + timedelta(days=BORROW_DAYS)).date()
         borrow.save(update_fields=["status", "borrowed_at", "due_date"])
 
+    return Response(BorrowRequestSerializer(borrow).data)
+
+# Reject a pending request
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def borrow_reject(request, pk):
+    if get_role(request.user) != "administration":
+        return admin_only_response()
+
+    borrow = get_object_or_404(BorrowRequest, pk=pk)
+    if borrow.status != BorrowRequest.Status.PENDING:
+        return bad_request("Only pending requests can be rejected.")
+
+    borrow.status = BorrowRequest.Status.REJECTED
+    borrow.save(update_fields=["status"])
     return Response(BorrowRequestSerializer(borrow).data)
